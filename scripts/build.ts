@@ -1,12 +1,12 @@
-import { execFile, execFileSync } from 'child_process'
+import { execFile } from 'child_process'
 import {
   cpSync, mkdirSync, rmSync, writeFileSync,
   readdirSync, readFileSync, existsSync,
   symlinkSync, statSync,
 } from 'fs'
 import { join, resolve, relative, basename, dirname, extname } from 'path'
-import { createHash } from 'crypto'
 import { createRequire } from 'module'
+import { hashBuildInputs, hashVolumeInputs } from './build-cache'
 const require = createRequire(import.meta.url)
 
 // ── CLI Flags ───────────────────────────────────────────────
@@ -139,58 +139,6 @@ function copyZhAssets(srcDir: string, enDestRoot: string): void {
   walk(zhRoot)
 }
 
-/** Compute a stable content hash for change detection across fresh checkouts. */
-function hashDir(dir: string, ignoreFile?: (relativePath: string) => boolean): string {
-  const h = createHash('sha256')
-  function walk(d: string) {
-    try {
-      const entries = readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
-      for (const e of entries) {
-        if (e.name.startsWith('.')) continue
-        const full = join(d, e.name)
-        if (e.isDirectory()) { walk(full); continue }
-        const filePath = relative(dir, full)
-        if (ignoreFile?.(filePath)) continue
-        h.update(`file:${filePath}\n`)
-        h.update(readFileSync(full))
-        h.update('\n')
-      }
-    } catch { /* ignore */ }
-  }
-  walk(dir)
-  return h.digest('hex').substring(0, 16)
-}
-
-function isNonBuildSiteFile(filePath: string): boolean {
-  const name = basename(filePath)
-  return name === 'README.md' || name.endsWith('.test.ts')
-}
-
-function hashFile(path: string): string {
-  const h = createHash('sha256')
-  if (!existsSync(path)) return ''
-  h.update(readFileSync(path))
-  return h.digest('hex').substring(0, 16)
-}
-
-function hashBuildInputs(): string {
-  const h = createHash('sha256')
-  // Credit history changes on commits/amends or deeper fetches, even when Markdown bytes do not.
-  try {
-    h.update(execFileSync('git', ['log', '--format=%H', '--', 'documents'], { cwd: PROJECT_ROOT }))
-  } catch { /* Source archives can build without Git history. */ }
-  for (const [label, value] of [
-    ['site', hashDir(MAIN_VP, isNonBuildSiteFile)],
-    ['package', hashFile(join(PROJECT_ROOT, 'package.json'))],
-    ['lockfile', hashFile(join(PROJECT_ROOT, 'pnpm-lock.yaml'))],
-    ['build-script', hashFile(join(PROJECT_ROOT, 'scripts', 'build.ts'))],
-    ['tags', hashFile(join(PROJECT_ROOT, 'scripts', 'tags.json'))],
-  ]) {
-    h.update(`${label}:${value}\n`)
-  }
-  return h.digest('hex').substring(0, 16)
-}
-
 // ── Manifest (incremental build state) ──────────────────────
 
 interface ManifestEntry { hash: string; timestamp: string }
@@ -209,6 +157,58 @@ function readManifest(): Manifest {
 function writeManifest(manifest: Manifest) {
   mkdirSync(CACHE_DIR, { recursive: true })
   writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2))
+}
+
+// ── Legacy directory renames (URL redirects) ─────────────
+// documents/ 下的章节目录改名后，旧地址会 404。这里登记每条改名，构建时扫描
+// 新目录里的文章，在旧 URL 处生成 meta-refresh 跳转页指到新地址。目录再改
+// 名时追加一行，并把正文里的旧路径链接一并改掉。
+const LEGACY_DIR_RENAMES: Array<{ vol: string; old: string; now: string }> = [
+  { vol: 'vol7-engineering', old: 'engineering-intro', now: 'chapter00-engineering-intro' },
+  { vol: 'vol7-engineering', old: 'ch00-cmake-fundamentals', now: 'chapter01-cmake-fundamentals' },
+  { vol: 'vol7-engineering', old: 'ch02-dependencies', now: 'chapter02-dependencies' },
+  { vol: 'vol7-engineering', old: 'ch03-debugging', now: 'chapter03-debugging' },
+  { vol: 'vol7-engineering', old: 'ch04-testing', now: 'chapter04-testing' },
+  { vol: 'vol7-engineering', old: 'ch05-code-quality', now: 'chapter05-code-quality' },
+  { vol: 'vol7-engineering', old: 'ch06-ci-release', now: 'chapter06-ci-release' },
+]
+
+function redirectPageHtml(target: string): string {
+  return [
+    '<!DOCTYPE html>',
+    '<html lang="zh-CN">',
+    '<head>',
+    '<meta charset="utf-8">',
+    `<meta http-equiv="refresh" content="0;url=${target}">`,
+    `<link rel="canonical" href="${target}">`,
+    '<title>页面已迁移</title>',
+    '</head>',
+    '<body>',
+    `<p>该页面已迁移，正在跳转到 <a href="${target}">${target}</a>。</p>`,
+    '</body>',
+    '</html>',
+  ].join('\n')
+}
+
+function writeLegacyRedirects(distDir: string): void {
+  const base = '/Tutorial_AwesomeModernCPP/'
+  for (const { vol, old, now } of LEGACY_DIR_RENAMES) {
+    for (const lang of ['', 'en/'] as const) {
+      const srcDir = join(DOCUMENTS, lang, vol, now)
+      if (!existsSync(srcDir)) continue
+      const oldBase = join(distDir, lang, vol, old)
+      mkdirSync(oldBase, { recursive: true })
+      for (const f of readdirSync(srcDir).filter(f => f.endsWith('.md'))) {
+        if (f === 'index.md') {
+          writeFileSync(join(oldBase, 'index.html'), redirectPageHtml(`${base}${lang}${vol}/${now}/`))
+          writeFileSync(`${oldBase}.html`, redirectPageHtml(`${base}${lang}${vol}/${now}/`))
+        } else {
+          writeFileSync(join(oldBase, f.replace(/\.md$/, '.html')), redirectPageHtml(`${base}${lang}${vol}/${now}/${f.replace(/\.md$/, '')}`))
+        }
+      }
+      log(`  redirects: /${lang}${vol}/${old}/ -> ${now}`)
+    }
+  }
 }
 
 // ── Config Generators ───────────────────────────────────────
@@ -327,17 +327,8 @@ interface SearchIndexSource {
 }
 
 function prepareVolume(vol: Volume, lang: 'zh' | 'en', manifest: Manifest, buildInputsHash: string): BuildTask {
-  const volDocDir = lang === 'en' ? join(DOCUMENTS, 'en', vol.srcDir) : join(DOCUMENTS, vol.srcDir)
   const id = lang === 'en' ? `${vol.name}-en` : vol.name
-  const docHash = existsSync(volDocDir) ? hashDir(volDocDir) : ''
-  // Weekly pages embed quiz metadata and the set of available solutions.
-  const weeklyCodeHash = vol.name === 'weekly-problems' && lang === 'zh'
-    ? `-${hashDir(WEEKLY_PROBLEMS_CODE, filePath => {
-        const name = basename(filePath)
-        return name !== 'quiz.json' && name !== 'answer.md'
-      })}`
-    : ''
-  const cacheKey = `${buildInputsHash}-${docHash}${weeklyCodeHash}`
+  const cacheKey = `${buildInputsHash}-${hashVolumeInputs(PROJECT_ROOT, vol.srcDir, lang)}`
   const prev = manifest[id]
   const cached = !FORCE_REBUILD && prev && prev.hash === cacheKey && existsSync(join(CACHE_DIR, 'output', id))
   return { id, vol, lang, cacheKey, cached }
@@ -759,7 +750,7 @@ async function main() {
   mkdirSync(join(BUILD_TMP, 'output'), { recursive: true })
 
   const manifest = readManifest()
-  const buildInputsHash = hashBuildInputs()
+  const buildInputsHash = hashBuildInputs(PROJECT_ROOT)
 
   // ── Step 1: Build root ──────────────────────────────────
   logStep('Step 1/4: Building root site (index, tags)')
@@ -837,6 +828,11 @@ async function main() {
     cpSync(volOutput, DIST_FINAL, { recursive: true })
     newManifest[task.id] = { hash: task.cacheKey, timestamp: new Date().toISOString() }
   }
+
+  // ── Step 2.5: Legacy URL redirects ──────────────────────
+  // 文档目录改名后，旧 URL 不应 404：按下方改名记录扫描新目录里的文章，
+  // 在旧地址处生成 meta-refresh 跳转页，指到新地址。
+  writeLegacyRedirects(DIST_FINAL)
 
   // ── Step 3: Merge search indexes ────────────────────────
   await mergeSearchIndexes(searchSources, DIST_FINAL)

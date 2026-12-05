@@ -19,10 +19,10 @@ prerequisites:
   - 'Chapter 9: Smart Pointers and Ownership'
 translation:
   source: documents/vol4-advanced/vol4-generics-patterns/08-composite.md
-  source_hash: f2ca5ecbc48c3dd50a9bce4bbc9bf371063520a9623e01bc7d1278fb70f0ce44
-  translated_at: '2026-09-26T05:15:39+00:00'
-  engine: anthropic
-  token_count: 10400
+  source_hash: 70d03e087545a4f700b7498d858c2f7dc882548088032fde9fc4c69c838bccde
+  translated_at: '2026-11-23T01:12:36+00:00'
+  engine: glm-5.3-fence-fix
+  token_count: 14436
 ---
 
 # Composite Pattern: Disguising a Whole Tree as a Single Object
@@ -40,7 +40,7 @@ class Creature {
 public:
     int get_strength() const { return strength; }
     void set_strength(int v) { strength = v; }
-    // agility / intelligence follow the same pattern...
+    // agility / intelligence 依样画葫芦……
 };
 ```
 
@@ -193,12 +193,12 @@ public:
 
 class Rectangle : public Graphic {
 public:
-    void draw() const override { /* draw a rectangle */ }
+    void draw() const override { /* 画矩形 */ }
 };
 
 class Circle : public Graphic {
 public:
-    void draw() const override { /* draw a circle */ }
+    void draw() const override { /* 画圆 */ }
 };
 ```
 
@@ -281,7 +281,7 @@ int main() {
 
 Compile and run:
 
-```sh
+```terminal
 $ g++ -std=c++23 -O2 -pthread composite_verify.cpp -o composite_verify
 $ ./composite_verify
 Group[root] (
@@ -315,14 +315,14 @@ class Graphic {
 public:
     virtual ~Graphic() = default;
     virtual void draw() const = 0;
-    // Transparent style: the base class declares add; the leaf implements it as a throw
+    // 透明式: 基类就声明 add, 叶子实现成抛异常
     virtual void add(std::unique_ptr<Graphic>) {
         throw std::logic_error("add() not supported on a leaf");
     }
 };
 
 class Circle : public Graphic {
-    // ... does not override add, inherits the base class's throwing version
+    // ... 不 override add, 继承基类那个抛异常的版本
 };
 ```
 
@@ -330,7 +330,7 @@ The benefit of this style is a completely unified interface: any `Graphic&` acce
 
 Let's run it to verify — it indeed throws:
 
-```sh
+```terminal
 $ ./composite_verify
 ===== leaf.add() throws (transparent) =====
 caught: add() not supported on a leaf
@@ -345,15 +345,15 @@ class Graphic {
 public:
     virtual ~Graphic() = default;
     virtual void draw() const = 0;
-    // Safe style: no add in the base class
+    // 安全式: 基类里没有 add
 };
 
-class Circle : public Graphic { /* no add */ };
+class Circle : public Graphic { /* 没有 add */ };
 
 class Group : public Graphic {
 public:
     // ... draw ...
-    void add(std::unique_ptr<Graphic> g) {  // add lives only here
+    void add(std::unique_ptr<Graphic> g) {  // add 只在这里
         children_.push_back(std::move(g));
     }
 };
@@ -361,7 +361,7 @@ public:
 
 In this version, if you insist on writing `Circle c("x"); c.add(...)`, the compiler rejects it outright:
 
-```sh
+```terminal
 $ g++ -std=c++23 -O2 -pthread composite_safe_fail.cpp -o composite_safe_fail
 composite_safe_fail.cpp:21:7: error: 'class Circle' has no member named 'add'
    21 |     c.add(std::make_unique<Circle>("y"));

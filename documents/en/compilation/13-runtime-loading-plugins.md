@@ -15,10 +15,10 @@ description: "The program finds the library itself, fetches symbols by name, and
 cpp_standard: [11, 14, 17, 20]
 translation:
   source: documents/compilation/13-runtime-loading-plugins.md
-  source_hash: 1385be99db0864a5cc91c73a9b33132ef0afa8d360df1b610bb9150fc0144b8b
-  translated_at: '2026-10-13T04:26:14+00:00'
-  engine: anthropic
-  token_count: 6200
+  source_hash: 4c72c573ab5ee5539533a8649ca0fedd0f17a0d605437b7ef99b27fca4e6a658
+  translated_at: '2026-11-23T01:12:36+00:00'
+  engine: glm-5.3-fence-fix
+  token_count: 15161
 ---
 
 # Runtime Loading and Plugins: The Program Finds Libraries, Fetches Symbols, and Unloads
@@ -30,16 +30,16 @@ At the end of part 11's stretch on exported names, we left a promise behind: onc
 ## Minimal Usage: Open the Library, Fetch the Symbol, Unload at the End
 
 ```cpp
-// four.cpp excerpt — minimal use of the dlopen four, error branches omitted
-void* handle = dlopen("./libcalc.so", RTLD_NOW);    // open the library, get a handle back; RTLD_NOW is one setting of flags, more on it later
-dlerror();                                          // clear the old error state
+// four.cpp 节选 —— dlopen 四件的最小用法,错误分支从略
+void* handle = dlopen("./libcalc.so", RTLD_NOW);    // 开库,换回句柄;RTLD_NOW 是 flags 的一档,后面细讲
+dlerror();                                          // 清掉旧的错误状态
 int (*total_tax)(void) = (int (*)(void)) dlsym(handle, "total_tax");
-const char* err = dlerror();                        // fetch the pointer, then check once more
-std::printf("base=100 total=%d\n", total_tax());    // use it like an ordinary function
-dlclose(handle);                                    // return the handle
+const char* err = dlerror();                        // 取指针,再查一次
+std::printf("base=100 total=%d\n", total_tax());    // 当普通函数用
+dlclose(handle);                                    // 还句柄
 ```
 
-```text
+```terminal
 $ gcc -fPIC -shared libcalc.c -o libcalc.so
 $ g++ -std=c++17 four.cpp -o four
 $ ./four; echo $?
@@ -51,7 +51,7 @@ Let's meet the four functions one by one. dlopen takes a path plus a set of flag
 
 One more spot may be nagging at you: what dlsym hands back is a `void*` — a genuine, bona fide object pointer — and we cast it hard into a function pointer. ISO C++ makes no guarantee for such a conversion, the C standard simply forbids it, and yet POSIX gives a promise: a void* obtained from dlsym may be converted to a function pointer and used. Which side does the compiler take? We compiled the same source once saved as .c and once as .cpp, with -Wpedantic, -Wall, and -Wextra all turned up full:
 
-```text
+```terminal
 $ g++ -std=c++17 -Wpedantic -Wall -Wextra -c ped_cast.cpp -o /dev/null; echo $?
 0
 $ gcc -std=c17 -Wpedantic -Wall -Wextra -c ped_cast.c -o /dev/null; echo $?
@@ -68,7 +68,7 @@ The same conversion gets different treatment on the two sides: C catches a warni
 
 What do the errors of this machinery look like? We go looking for trouble three times on purpose. You met the link-time undefined reference back in the linker part; on the runtime-loading road, things that cannot be found show up in three different shapes.
 
-```text
+```terminal
 $ ./miss 1
 handle=(nil)
 dlerror: ./libnope.so: cannot open shared object file: No such file or directory
@@ -79,7 +79,7 @@ dlerror: ./libcalc.so: undefined symbol: base_taxx
 
 The first round of trouble is the library file itself not existing: dlopen hands back NULL, the dlerror text reads at a glance, and the error's lead is exactly the path string we passed in. Both rounds are failures caught by the program, and the exit codes are a uniform 0. Here let us correct a widely circulated recipe: old tutorials often have you export LD_LIBRARY_PATH before running, then dlopen a full path containing a slash — the two things actually do not go together. With a slash in the name, dlopen treats it as an ordinary path and opens it directly; the whole machinery prepared for searching never comes into play, and the environment variable has no way to help. Only when the name carries no slash does the search step on stage — the ladder of settings from environment variable to system cache was part 10's material, and we will not unfold it here. The second round's trouble is in the name: the library sits there perfectly fine, but the name is wrong — we deliberately typed base_tax with an extra x, and dlsym hands back NULL. The error's lead follows whichever side holds the name, the same lesson as the link-time undefined reference whose lead is the object file. The third round is the most interesting: the library itself references a function nobody defines. We write a gap.c whose exported gap_call calls missing_thing, nobody in the whole project provides a definition, and we put no restraints on it at link time either:
 
-```text
+```terminal
 $ gcc -shared -fPIC gap.c -o libgap.so
 $ ./gap_host N; echo $?
 dlopen NULL, dlerror: ./libgap.so: undefined symbol: missing_thing
@@ -99,7 +99,7 @@ The same bad library run twice with different flags comes to completely differen
 
 dlopen's second parameter is flags. One axis picks the timing of resolution — the LAZY and NOW we just met; the other picks who gets to use the symbols, where the choices at hand are RTLD_GLOBAL and RTLD_LOCAL. Our specimens are two plugins that cooperate: A exports a plug_a_value, and B references it. The host is invoked as ./matrix plus two letter strings, the first picking A's flags and the last picking B's: the letter G stands for GLOBAL, L for lazy, N for in-a-hurry; without a G it is LOCAL. We ran all four cells:
 
-```text
+```terminal
 $ ./matrix LN N; echo $?
 B dlopen NULL: ./libplugb.so: undefined symbol: plug_a_value
 exit=1
@@ -121,50 +121,50 @@ What the two axes do, the four cells of output lay out plainly. GLOBAL versus LO
 Calling dlsym function pointer by function pointer is tolerable at two interfaces; at a dozen-plus it is asking for punishment: names ride on strings, types ride on hand-written casts, and a single mistake waits until runtime to show itself. The standard engineering move is to put the previous part's ABI-header method to work. Host and plugin share one header with the full four-piece set; we turn libcalc's backend into a plugin, and the header looks like this:
 
 ```cpp
-// calc_plugin.h excerpt — the one ABI header shared by host and plugin
-#define CALC_ABI_VERSION 1                       // macro constant: the interface's generation number
+// calc_plugin.h 节选 —— 宿主与插件共享的唯一一份 ABI 头
+#define CALC_ABI_VERSION 1                       // 宏常数:接口代次号
 
-struct CalcBackend;                              // type definition: opaque pointer, declaration only
+struct CalcBackend;                              // 类型定义:不透明指针,只有声明
 
-struct CalcPluginApi {                           // function table: the host recognizes only this table
+struct CalcPluginApi {                           // 函数表:宿主只认这张表
     int abi_version;
     CalcBackend* (*create)(void);
     void         (*destroy)(CalcBackend*);
-    int (*base_tax)(const CalcBackend*), (*tax_rate)(const CalcBackend*);   // the fetching pair, same shape
+    int (*base_tax)(const CalcBackend*), (*tax_rate)(const CalcBackend*);   // 取值的一对,同形
     int          (*total_tax)(const CalcBackend*);
 };
-const CalcPluginApi* calc_plugin_entry(void);    // function declaration: the entry, wrapped in extern "C"
+const CalcPluginApi* calc_plugin_entry(void);    // 函数声明:入口,extern "C" 包住
 ```
 
 Reading from the top down. CALC_ABI_VERSION's identity is a macro constant: host and plugin each get the same number at their own compile time, and any mismatch refuses cooperation. CalcBackend has a declaration but no definition; a pointer like this is what the jargon calls an opaque pointer: the host knows the thing exists yet cannot touch its insides — it cannot even write sizeof, and all it can do is pass the pointer back exactly as it arrived. In the middle, CalcPluginApi is a function table whose fields are all function pointers: create builds the backend, destroy takes the backend down, and the remaining three are the numbers we have computed all volume long. Only one function is truly exported, calc_plugin_entry, its declaration wrapped with `extern "C"` and `#ifdef __cplusplus` in the previous part's manner, so both the C and C++ ends can include it. That part told us decorated names belong to the compiler; when a module fetches a function by name across the boundary, the name must be bare. Types do not take decoration, though — only the pointer's value crosses the border — so the function table may happily hold C++ functions.
 
 ```cpp
-// plugin_standard.cpp excerpt — the standard backend; CalcBackend's definition lives only on this side
-struct CalcBackend { int base; int rate; };      // completes the opaque declaration from the header
+// plugin_standard.cpp 节选 —— 标准后端,CalcBackend 的定义只住在这一侧
+struct CalcBackend { int base; int rate; };      // 补全头文件里那个不透明声明
 static CalcBackend* create_impl() { return new CalcBackend{100, 17}; }
-static int total_tax_impl(const CalcBackend* self) {   // destroy/base_tax same shape, omitted
-    int amount = self->base + self->rate; if (amount > 500) amount = 500;   // clamp_cap, same algorithm as part 11
+static int total_tax_impl(const CalcBackend* self) {   // destroy/base_tax 同形,从略
+    int amount = self->base + self->rate; if (amount > 500) amount = 500;   // clamp_cap,照符号可见性那篇的算法
     return (amount + 9) / 10 * 10;               // near_ceil
 }
-static const CalcPluginApi kApi = { CALC_ABI_VERSION, create_impl, /* the rest same shape */ };
+static const CalcPluginApi kApi = { CALC_ABI_VERSION, create_impl, /* 其余同形 */ };
 extern "C" const CalcPluginApi* calc_plugin_entry(void) { return &kApi; }
 ```
 
 The plugin side completes CalcBackend's definition, its members carrying just the base tax and the rate, the cap-and-round algorithm moved into total_tax_impl, the numbers identical to the originals to the last digit. One wreck I have genuinely driven into deserves recording: do not put the struct in an anonymous namespace. That creates a new type visible only inside the anonymous space, which fails to match the global CalcBackend in the header, the function pointers' types instantly stop mating up, and the compiler reports invalid conversion on the spot — marking the functions static is enough. The host side we keep clean: the entire source includes only the one header calc_plugin.h, and not one plugin appears among the link inputs. Fetching the entry still follows the three steps — clear the old error, fetch the symbol, recheck at the end — and the table we get back also gets its generation checked once:
 
 ```cpp
-// host.cpp excerpt — the host: includes the ABI header only, links no plugin
-const CalcPluginApi* api = entry();              // entry comes from dlsym; error checking same as four.cpp
-if (api->abi_version != CALC_ABI_VERSION) {      // generation mismatch, refuse on the spot
+// host.cpp 节选 —— 宿主:只包含 ABI 头,不链接任何插件
+const CalcPluginApi* api = entry();              // entry 来自 dlsym,查错同 four.cpp
+if (api->abi_version != CALC_ABI_VERSION) {      // 代次对不上,当场拒绝
     std::fprintf(stderr, "ABI 版本不符: 要 %d, 来 %d\n", CALC_ABI_VERSION, api->abi_version);
     return 1;
 }
 CalcBackend* backend = api->create();
 std::printf("base=%d total=%d\n", api->base_tax(backend), api->total_tax(backend));
-api->destroy(backend); dlclose(handle);          // wrap-up: return the object, return the handle
+api->destroy(backend); dlclose(handle);          // 收尾:还对象,还句柄
 ```
 
-```text
+```terminal
 $ g++ -std=c++17 host.cpp -o host
 $ ./host ./standard.so; echo $?
 base=100 total=120
@@ -176,7 +176,7 @@ exit=0
 
 Two identical-shaped -fPIC -shared commands produced standard.so and discount.so; plugin_discount came out of the same mold as the standard version, with just the backend's two numbers swapped to 80 and 9, so we will not paste it again. Everything we wanted to see ran out: the same host binary, not one byte recompiled, swaps its algorithm just by swapping a .so, and base=100 total=120 ties cleanly onto the earlier baseline. The host's NEEDED does not contain a single plugin's name — the dependency has become a runtime path argument, and that is, at bottom, where the power of plugins lives. And what if the entry forgets its `extern "C"`? We really built a version without it, took a look at the export table with the nm -D we met in part 11, and let the host fetch by name:
 
-```text
+```terminal
 $ nm -D mangled.so | grep entry
 00000000000011f2 T _Z17calc_plugin_entryv
 $ ./host ./mangled.so; echo $?
@@ -190,7 +190,7 @@ _Z17calc_plugin_entryv is its new name — the decorated name whose decoding the
 
 A plugin's virtue lies in being unloadable, but the mechanical details of unloading are worth watching with our own eyes twice. The first look is at the reference count: a second dlopen of the same path no longer truly loads — it just bumps the count by one, and dlclose correspondingly only subtracts one, with a true unload only at zero. We gave the plugin a global object that prints its load and unload, then had the host dlopen twice and dlclose twice, still using it in the gap between:
 
-```text
+```terminal
 $ ./refcount; echo $?
 [trace] 装进进程
 h1=0x5e1672763040 h2=0x5e1672763040 同一?yes
@@ -204,7 +204,7 @@ exit=0
 
 The handle's address differs every run; we keep this run's as-is. The evidence is all in the ordering: loaded-into-process printed once, and the two dlopen calls got back the same handle. The first dlclose amounted only to decrementing: total_tax still produced 120, the library alive and well. The unloaded-from-process print sits between the second dlclose and main's wrap-up — the true unload happened on the second pass. This counting idea runs on the same rails as shared_ptr: take several handles, and unloading requires returning just as many. The second look is the dark side: fully unloaded, the cached function table still in hand, we insist on calling it anyway:
 
-```text
+```terminal
 $ ./dangling; echo $?
 [trace] 装进进程
 [trace] 卸出进程
@@ -219,22 +219,22 @@ We ran it five times straight and got 139 all five times — its provenance is 1
 In part 09 we used LD_PRELOAD to knock base_tax out entirely, and even then we left a note: a good number of the memory-profiling kind of tools got their start by preloading their own malloc and free. Knocking out is actually easy; what a wrapping tool wants is more than knocking out — it wants a layer wrapped around: after tallying, the work still has to be handed to the real malloc. Handed to whom? That is the job of RTLD_NEXT, the special pseudo-handle: it has dlsym keep searching from the modules sitting after the current library in the search order, taking the next same-named definition. On part 11's list, the preloaded mwrap sits ahead of libc; counting forward from mwrap's position, the next house is exactly the real malloc, and the forwarding connects. Here are the key lines:
 
 ```c
-// mwrap.c excerpt — the preloaded layer: tallies malloc/free, forwards everything else to the next house
+// mwrap.c 节选 —— 预载层:统计 malloc/free,其余转发给下一家
 static void* (*real_malloc)(size_t);
-static char   boot_pool[1 << 16];          /* a crutch during resolution: static memory */
+static char   boot_pool[1 << 16];          /* 解析期间的垫背:静态内存 */
 static int    resolving = 0;
 static void resolve(void) {
     resolving = 1; real_malloc = (void* (*)(size_t)) dlsym(RTLD_NEXT, "malloc"); resolving = 0;
 }
 void* malloc(size_t n) {
-    if (real_malloc == 0) { if (resolving) return boot_alloc(n); resolve(); }   /* re-entry defense, explained in the text */
-    return real_malloc(n);                 /* count, then forward untouched */
+    if (real_malloc == 0) { if (resolving) return boot_alloc(n); resolve(); }   /* 回环防御,正文细说 */
+    return real_malloc(n);                 /* 计数后原样转发 */
 }
 ```
 
 We have the report go through the write system call inside a destructor, bypassing printf, so that the act of printing itself does not march back into malloc. Let's run it:
 
-```text
+```terminal
 $ gcc -shared -fPIC mwrap.c -o mwrap.so
 $ LD_PRELOAD=$PWD/mwrap.so ./host ./standard.so; echo $?
 mwrap: malloc 过 80766 字节, free 调用 11 次
@@ -248,7 +248,7 @@ The host computed its usual 120, and the tally came in too: this process pushed 
 
 In old tutorials' build commands, the linking step always trails a -ldl; this piece never wrote it once from start to finish, and every program still linked. Where does the dl family live in today's glibc? We query libc's export table directly:
 
-```text
+```terminal
 $ nm -D /usr/lib/libc.so.6 | grep -E ' T (dlopen|dlsym|dlclose|dlerror)@@'
 0000000000093c90 T dlclose@@GLIBC_2.34
 0000000000093cd0 T dlerror@@GLIBC_2.34
@@ -256,7 +256,7 @@ $ nm -D /usr/lib/libc.so.6 | grep -E ' T (dlopen|dlsym|dlclose|dlerror)@@'
 00000000000945e0 T dlsym@@GLIBC_2.34
 ```
 
-```text
+```terminal
 $ ls -l /usr/lib/libdl.so 2>&1; echo $?
 ls: cannot access '/usr/lib/libdl.so': No such file or directory
 2
@@ -278,13 +278,13 @@ On Windows the whole set has a neat row of counterparts: LoadLibraryA and LoadLi
 Hand-typing -fPIC -shared for plugin builds — day to day, that work goes to CMake. Plugins have a dedicated library type in CMake, MODULE: the artifact is equally a .so, but the semantics are for dlopen's use, not for linking. Here is the project:
 
 ```cmake
-# CMakeLists.txt excerpt
+# CMakeLists.txt 节选
 add_library(standard MODULE plugin_standard.cpp)
-set_target_properties(standard PROPERTIES PREFIX "")   # discount same shape
+set_target_properties(standard PROPERTIES PREFIX "")   # discount 同形
 add_executable(host host.cpp)
 ```
 
-```text
+```terminal
 $ cmake -B build -S . && cmake --build build
 $ ./build/host ./build/standard.so
 base=100 total=120

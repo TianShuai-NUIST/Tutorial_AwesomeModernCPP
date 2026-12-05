@@ -18,10 +18,10 @@ prerequisites:
   - Classes and Object-Oriented Programming
 translation:
   source: documents/vol4-advanced/vol4-generics-patterns/13-command.md
-  source_hash: a188fc4959e344434c1f602a173343a066b544f1bc6428793b8a526867cb9536
-  translated_at: '2026-09-26T05:32:48+00:00'
-  engine: anthropic
-  token_count: 4900
+  source_hash: 8ee7714e90c5680f734b608fb852bc61554ca7078e1f42c2b1ff797046860b9a
+  translated_at: '2026-11-23T01:12:36+00:00'
+  engine: glm-5.3-fence-fix
+  token_count: 12623
 ---
 
 # Command Pattern: Turning Actions into Undoable Objects
@@ -73,7 +73,7 @@ We start by defining a uniform interface that every "thing to be done" satisfies
 struct Command {
     virtual ~Command() = default;
     virtual void execute() = 0;
-    virtual void undo() = 0;   // Think through how to undo, from day one
+    virtual void undo() = 0;   // 从第一天起就要想好怎么撤销
 };
 ```
 
@@ -91,8 +91,8 @@ public:
     void undo() override    { editor_.erase_tail(text_.size()); }
 
 private:
-    TextEditor& editor_;   // The receiver: the one doing the real work
-    std::string text_;     // The parameter: the text this command inserts
+    TextEditor& editor_;   // 接收者:真正干活的家伙
+    std::string text_;     // 参数:这个命令要插的文本
 };
 ```
 
@@ -128,7 +128,7 @@ class UndoStack {
 public:
     void execute(std::unique_ptr<Command> c) {
         c->execute();
-        history_.push_back(std::move(c));   // Onto the stack only after successful execution
+        history_.push_back(std::move(c));   // 执行成功才入栈
     }
     void undo() {
         if (history_.empty()) return;
@@ -142,7 +142,7 @@ private:
 
 Run it: append two chunks, undo them one after another, and finally give the macro command a quick test:
 
-```sh
+```terminal
 $ g++ -std=c++23 -O2 command_verify.cpp -o command_verify
 $ ./command_verify
 after 2 appends : 'Hello, World'
@@ -164,11 +164,11 @@ public:
     void add(std::unique_ptr<Command> c) { subs_.push_back(std::move(c)); }
 
     void execute() override {
-        for (auto& c : subs_) c->execute();        // Execute in order
+        for (auto& c : subs_) c->execute();        // 正序执行
     }
     void undo() override {
         for (auto it = subs_.rbegin(); it != subs_.rend(); ++it)
-            (*it)->undo();                          // Undo in reverse order
+            (*it)->undo();                          // 逆序撤销
     }
 private:
     std::vector<std::unique_ptr<Command>> subs_;
@@ -201,7 +201,7 @@ struct TextEditor {
             if (command->get_type() == Type::REMOVE) {
                 pop_text_once();
             } else {
-                // Use dynamic_cast to get back the text inside AppendCommand
+                // 用 dynamic_cast 取回 AppendCommand 里的 text
                 AddCommand* adder = dynamic_cast<AddCommand*>(command.get());
                 if (adder) append_text(adder->append);
             }
@@ -214,7 +214,7 @@ This style runs, and the companion project does write it this way, but it **reek
 
 The more practical problem: `dynamic_cast` depends on RTTI (runtime type information), and in embedded work and game engines RTTI is often switched off with `-fno-rtti`, to save whatever `.rodata` and binary size it can. Let's verify what happens when RTTI is turned off:
 
-```sh
+```terminal
 $ g++ -std=c++23 -O2 -fno-rtti command_cast.cpp
 command_cast.cpp:31:20: error: 'dynamic_cast' not permitted with '-fno-rtti'
    31 |         auto* ap = dynamic_cast<AppendCmd*>(c.get());
@@ -245,7 +245,7 @@ class FunctionalUndoStack {
 public:
     void execute(std::move_only_function<void()> do_it,
                  std::move_only_function<void()> undo_it) {
-        do_it();                                   // Execute first
+        do_it();                                   // 先执行
         history_.push_back({std::move(do_it), std::move(undo_it)});
     }
     void undo() {
@@ -270,14 +270,14 @@ FunctionalUndoStack stack;
 std::string chunk = "World";
 
 stack.execute(
-    [&buf, chunk] { buf.append(chunk); },          // Execute: insert
-    [&buf, chunk] { buf.erase_tail(chunk.size()); } // Undo: chop off the equal-length tail
+    [&buf, chunk] { buf.append(chunk); },          // 执行:插入
+    [&buf, chunk] { buf.erase_tail(chunk.size()); } // 撤销:砍掉等长尾部
 );
 ```
 
 Let's verify this path as well, to confirm the closure route runs perfectly well:
 
-```sh
+```terminal
 $ g++ -std=c++23 -O2 command_lambda.cpp -o command_lambda
 $ ./command_lambda
 after execute: 'World'
@@ -299,7 +299,7 @@ void simplify() {
         if (!result.empty()
             && result.back()->get_type() == Type::APPEND
             && cmd->get_type() == Type::REMOVE) {
-            result.pop_back();        // insert + delete = did nothing; they cancel
+            result.pop_back();        // 插入 + 删除 = 啥也没干,抵消
         } else {
             result.push_back(cmd);
         }
@@ -310,7 +310,7 @@ void simplify() {
 
 Let's run the companion project's input straight through: four commands, `ADD("Hello, World")`, `ADD("Hello, World")`, `ERASE`, `ADD("Hello, World")`. The simplifier's eye stays on the queue: the first two ADDs each get pushed onto the result; when the third command, ERASE, arrives, the top of the stack is exactly an ADD, so the top cancels (the second ADD is gone); the fourth ADD gets pushed again. The final queue holds two ADDs, and after execution the buffer contains two lines of `Hello, World`:
 
-```sh
+```terminal
 $ g++ -std=c++23 -O2 TextEditorMain.cpp -o TextEditor
 $ ./TextEditor
 Hello, World

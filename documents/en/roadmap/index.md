@@ -3,10 +3,10 @@ title: "Learning Roadmap"
 description: "Pick a starting point by background, see the ten volumes at a glance, then read them one by one, with pacing advice, companion resources, and content maturity along the way. This page answers how to learn, where to start, and what each volume teaches"
 translation:
   source: documents/roadmap/index.md
-  source_hash: 6c3ff7739e6f8aa8e847f03412a6ce01738242ca8632e6a9f93ae0d148dfd2ce
-  translated_at: '2026-10-11T08:54:10+00:00'
-  engine: anthropic
-  token_count: 2600
+  source_hash: ecffbedc5c1dec6aa885db744c303a2600b74d1574ea755f6db27b02da71f9e3
+  translated_at: '2026-12-04T12:19:27+00:00'
+  engine: manual
+  token_count: 6067
 ---
 
 # Learning Roadmap
@@ -97,7 +97,7 @@ The habit this volume wants to break is optimizing by feel: algorithmic complexi
 
 ### Vol.7 · Engineering Practice
 
-[Vol.7](/vol7-engineering/) handles the engineering landing: CMake basics, cross-compilation, compiler options, linkers and linker scripts, then WSL development, how MSVC debugging works, and VS2026 Modules, all under one roof. The file-copier project walks the full path from requirements and framework to the core implementation, and the direction tracks leave an entrance for readers of different stripes.
+[Vol.7](/vol7-engineering/) covers turning code into a deliverable project: an engineering intro to open, then one chapter each for CMake, dependencies and package management, debugging, testing, code quality, and continuous integration and release, followed by two practice topics (config files and logging) that put the tools to work on real libraries.
 
 Intermediate, and the volume is mid-construction. Read it alongside Compilation and Linking in Depth. When the mechanism side and the tool side both line up, engineering problems become tractable.
 
@@ -117,7 +117,7 @@ Vol.8 puts modern C++ into concrete domains. The subdomains differ wildly in pro
 
 The systems-programming subdomain is complete, and it runs Linux and Windows in parallel: the same topic gets the POSIX treatment on the Linux side and the Win32 treatment on the Windows side, with each article reconciling the two at the end. Processes, memory, file IO, IO multiplexing, terminals, and time are all in place, and cross-platform abstractions and shared utilities close the volume, and the IO multiplexing chapter connects directly to epoll in the networking subdomain.
 
-Embedded is where the main line lives, and it's still under construction: the f103 main line is moving, the first articles of ZerOS, a hand-rolled RTOS, are in place, and f407 is a placeholder for now. Networking runs from classic sockets to modern wrappers and on into epoll and the Reactor pattern, with a mini-reactor Lab alongside. TinyML walks you through building an inference engine by hand, and the pointer-semantics and mini-STL deep dives are there when you want to dig. Algorithms, data storage, and GUI hold placeholders, and testing doesn't even have that yet.
+Embedded is where the main line lives, and it's still under construction: the f103 main line is moving, the first articles of ZerOS, a hand-rolled RTOS, are in place, and f407 is a placeholder for now. Networking runs from classic sockets to modern wrappers and on into epoll and the Reactor pattern, with a mini-reactor Lab alongside. TinyML walks you through building an inference engine by hand, and the pointer-semantics and mini-STL deep dives are there when you want to dig. The GUI and hand-rolled operating-system subdomains carry sister-repo tutorials, with a guide and a prerequisite path on this side: GUI is visor's framework follow-along tutorial, and the OS is Cinux-Book. Algorithms and data storage hold placeholders, and testing doesn't even have that yet.
 
 Entry difficulty is intermediate, but prerequisites differ by subdomain: read systems programming and networking after Vol.1 through Vol.7. For embedded you need a board on your desk, and the peripheral chapters are meant to be followed hands-on.
 

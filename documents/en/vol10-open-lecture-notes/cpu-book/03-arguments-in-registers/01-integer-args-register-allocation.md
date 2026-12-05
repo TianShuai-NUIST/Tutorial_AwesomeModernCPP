@@ -10,9 +10,10 @@ description: "From two arguments to six, a hands-on table of where integer argum
 reading_time_minutes: 7
 translation:
   source: documents/vol10-open-lecture-notes/cpu-book/03-arguments-in-registers/01-integer-args-register-allocation.md
-  source_hash: e5379de60630b7b3427c01900f2becf7e9f16d04953efd022897e93ea055bbb2
-  translated_at: '2026-10-14'
-  engine: manual
+  source_hash: 84e97e0cfe52fbc49987108d0d542f2c7cc5670619190a970aa90c18eb8c8934
+  translated_at: '2026-11-22T16:45:26Z'
+  engine: glm-5.3-refresh
+  token_count: 6569
 current_status:
   title: Being polished
   detail: Freshly written in this batch; still being read through and polished. Wording and measured claims may change.
@@ -31,7 +32,7 @@ Every example and experiment in this piece is original to this site. Every block
 
 Following this site's convention, the environment comes first. Every block of assembly and every gdb session below comes from this same setup:
 
-```text
+```terminal
 $ g++ --version
 g++ (GCC) 16.2.1 20260810
 Copyright (C) 2026 Free Software Foundation, Inc.
@@ -63,7 +64,7 @@ int main() {
 }
 ```
 
-```text
+```terminal
 $ g++ -O0 -fno-asynchronous-unwind-tables -S c1_two_int.cpp -o c1_two_int.s
 ```
 
@@ -121,7 +122,7 @@ int main() {
 }
 ```
 
-```text
+```terminal
 $ g++ -O0 -fno-asynchronous-unwind-tables -S c2_six_int.cpp -o c2_six_int.s
 ```
 
@@ -137,7 +138,7 @@ _Z4sum6iiiiii:
 	movl	%ecx, -16(%rbp)
 	movl	%r8d, -20(%rbp)
 	movl	%r9d, -24(%rbp)
-	... (six rounds of reading back from the stack slots and adding, omitted)
+	...（六次从栈槽读回并累加，略）
 	popq	%rbp
 	ret
 
@@ -153,7 +154,7 @@ main:
 	movl	$1, %edi
 	call	_Z4sum6iiiiii
 	movl	%eax, -4(%rbp)
-	... (store to sink, omitted)
+	...（写回 sink，略）
 	leave
 	ret
 ```
@@ -173,7 +174,7 @@ One naming detail deserves a second look: r8 and r9 are registers that only arri
 
 Assembly alone doesn't quite settle it for us, so let's bring in gdb to check the registers one by one. The `break _Z4sum6iiiiii` in the command sets a source-level breakpoint; gdb automatically steps over the prologue at the top of the function (prologue, the stack-frame instructions the previous topic covered) and stops the program on the first instruction of the function body, while the arguments in the registers are still untouched:
 
-```text
+```terminal
 $ gdb -q -batch -ex 'set debuginfod enabled off' -ex 'break _Z4sum6iiiiii' -ex 'run' -ex 'info registers rdi rsi rdx rcx r8 r9' -ex 'p (int)$rdi' -ex 'p (int)$rsi' -ex 'p (int)$rdx' -ex 'p (int)$rcx' -ex 'p (int)$r8' -ex 'p (int)$r9' ./c2_six_int
 Breakpoint 1 at 0x1131: file c2_six_int.cpp, line 3.
 [Thread debugging using libthread_db enabled]
@@ -195,8 +196,10 @@ $5 = 5
 $6 = 6
 ```
 
-The six registers report 1 through 6, matching the arguments one for one, and on the side gdb's own debug information spells out `sum6 (a=1, b=2, ...)`, so we are holding two routes of evidence that agree. Counting up to the 6th argument, the integer register slots run out exactly. Beyond gdb's evidence there is a third route: the one you walk yourself. The executor below loads the scene of add(11, 22) and sum6(1..6). Single-step to just before `call sum6` and look up at the register panel: edi, esi, edx, ecx, r8d, r9d hold 1 through 6, and the loading order runs backwards, the 6th argument entering r9d first. Symbol names lose their mangling, sum6 is not _Z4sum6iiiiii, and the instructions themselves correspond to the listing above.
+The six registers report 1 through 6, matching the arguments one for one, and on the side gdb's own debug information spells out `sum6 (a=1, b=2, ...)`, so we are holding two routes of evidence that agree.
+
+Beyond gdb's evidence there is a third route: the one you walk yourself. The executor below loads the scene of add(11, 22) and sum6(1..6). Single-step to just before `call sum6` and look up at the register panel: edi, esi, edx, ecx, r8d, r9d hold 1 through 6, and the loading order runs backwards, the 6th argument entering r9d first. Symbol names lose their mangling, sum6 is not _Z4sum6iiiiii, and the instructions themselves correspond to the listing above.
 
 <AsmExecutor src="/Tutorial_AwesomeModernCPP/payloads/reg_args_7.json" />
 
-So what happens when the 7th argument arrives? The answer is in the next piece.
+Counting up to the 6th argument, the integer register slots run out exactly. So what happens when the 7th argument arrives? The answer is in the next piece.

@@ -8,6 +8,7 @@ import { getGitTimestampMs } from './git-timestamp'
 import { kbdPlugin } from '../plugins/kbd-plugin'
 import { cppTemplateEscapePlugin } from '../plugins/escape-cpp-templates'
 import { mermaidPlugin } from '../plugins/mermaid-plugin'
+import { terminalPlugin } from '../plugins/terminal-plugin'
 import { codeFoldPlugin } from '../plugins/code-fold-plugin'
 import { codeLabelPlugin } from '../plugins/code-label-plugin'
 import { tableWrapPlugin } from '../plugins/table-wrap-plugin'
@@ -37,6 +38,7 @@ export const sharedMarkdown = {
     cppTemplateEscapePlugin(md)
     md.use(kbdPlugin)
     md.use(mermaidPlugin)
+    md.use(terminalPlugin)
     md.use(codeFoldPlugin)
     md.use(codeLabelPlugin)
     md.use(tableWrapPlugin)
@@ -72,6 +74,11 @@ export const sharedBase = {
   vite: {
     resolve: {
       alias: localSearchBoxAlias,
+    },
+    ssr: {
+      // @aels/loupe-ui 的产物按模块分块且自带 CSS import,交给 Vite 打包,
+      // 避免 Node 直接加载 dist 里的 .css。分卷构建走 sharedBase。
+      noExternal: ['@aels/loupe-ui', '@aels/wasm-runtime-host'],
     },
     build: {
       chunkSizeWarningLimit: 5000,

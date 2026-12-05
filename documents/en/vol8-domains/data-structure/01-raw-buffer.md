@@ -19,10 +19,10 @@ related:
   - "mini STL in Practice (Part 2): Vector — Growth and Relocation"
 translation:
   source: documents/vol8-domains/data-structure/01-raw-buffer.md
-  source_hash: 81047497f9242a425b4223900b72e5574f795d56050abc1a9847979d95042a38
-  translated_at: '2026-09-25T08:48:33+00:00'
-  engine: anthropic
-  token_count: 6500
+  source_hash: 3e7f0ccece307d48d287b0cd95ec6ceceea318562c877cdb67c9e962ee102866
+  translated_at: '2026-11-23T01:12:08+00:00'
+  engine: glm-5.3-fence-fix
+  token_count: 6225
 ---
 
 # mini STL in Practice (Part 1): RawBuffer — Capacity, Not Objects
@@ -41,7 +41,7 @@ Before we start building, let's get the checking tooling ready. When this librar
 static inline void Check(bool IsExpectedTrue, const char* msg,
                          std::source_location loc = std::source_location::current()) {
     if (IsExpectedTrue) {
-        return; // Ha, it holds? Nothing happens~
+        return; // 哈,就是对的?无事发生~
     }
 
     std::fprintf(stderr, "[TAMCPP Check Crash]%s-%d(%s): %s\n", loc.file_name(), loc.line(),
@@ -78,7 +78,7 @@ The second one is the "move", in three tiers:
 
 ```cpp
 template <typename Sources> inline void Relocate(Sources* from, Sources* from_end, Sources* to) {
-    // We let the cleanly empty case go, because there's no need
+    // 我们放掉那些干净的空东西,因为没必要
     if (from == from_end) {
         return;
     }
@@ -111,7 +111,7 @@ Now the leading role takes the stage, and we give it exactly two members: a poin
 template <typename Sources> struct RawBuffer {
     RawBuffer() = default;
     explicit RawBuffer(std::size_t capacity) : capacity_(capacity) {
-        // Check the multiplication for overflow up front: wraparound would fool operator new into a smaller plot than asked, and everything after is out of bounds
+        // 乘法先验溢出:回绕会骗过 operator new,圈的地比要的小,后面全是越界
         debug::Check(capacity <= std::numeric_limits<std::size_t>::max() / sizeof(Sources),
                      "capacity * sizeof(Sources) overflows");
         raw_buffer_begin_ =
@@ -134,14 +134,14 @@ Access runs on two tracks. `visit_at` carries a `Check`: out of bounds dies on t
 
 The tests we wrote are black-box: they look only at the header signatures and the behaviors promised in this article, never reading the implementation. The heart of `tests/test_raw_buffer.cpp` is a counting type. Every object constructed bumps a global counter up by one; every object destroyed brings it down by one. With it, verification is simple: move 5 objects over, and the count must still be 5. Drop one destruction along the relocation and the count reads 1 too high; destroy the same object twice and it reads 1 too low. Either way, the assertion fails on the spot. Each of the three relocation tiers gets its own group of cases like these. On top of that, which tier takes which path is pinned down at compile time with `static_assert` inside the tests, so a different compiler cannot quietly switch tiers. Running it:
 
-```text
+```terminal
 $ cmake --build build && ./build/tests/test_raw_buffer
 RAW BUFFER ALL GREEN
 ```
 
 The interesting one is another case. `tests/test_raw_buffer_bounds.cpp` has exactly one line of proper code: `buf.visit_at(4)` — capacity is exactly 4, accessing the 5th slot. Its correct ending is a crash; printing "got this far" would instead count as a failure. That poses a puzzle for the test framework. ctest rules any child process killed by a signal a failure, and it does not look at output regexes either. So a referee script, `expect_check_death.sh`, is wedged in the middle, and it verifies two things: the crash report is present, and the program has really died. A fake check that only prints the report and refuses to die itself cannot get past it — that layer of insurance is exactly what we want.
 
-```text
+```terminal
 $ ctest --output-on-failure
 100% tests passed out of 4
 ```

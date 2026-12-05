@@ -10,9 +10,10 @@ description: "One max template, and int and double each get their own machine co
 reading_time_minutes: 11
 translation:
   source: documents/vol10-open-lecture-notes/cpu-book/11-template-instantiation/01-on-demand-copies-and-linker-dedup.md
-  source_hash: 7fa9b64a1d436a403fc3d73bb7b3e4be0b815b5fb497288b70f30eab9a3dee6d
-  translated_at: '2026-10-14'
-  engine: manual
+  source_hash: 4406209a9ed6e93de56cb9d9ef7b97522acb5f633dc95986ca339a8a6a4ac6bc
+  translated_at: '2026-11-22T16:44:08Z'
+  engine: glm-5.3-refresh
+  token_count: 10602
 current_status:
   title: Being polished
   detail: Freshly written in this batch; still being read through and polished. Wording and measured claims may change.
@@ -31,7 +32,7 @@ We set the copying metaphor up at the start, and everything after leans on it to
 
 As usual the environment comes first, so that every block of output below can be reproduced on a machine with the same setup:
 
-```text
+```terminal
 $ g++ --version
 g++ (GCC) 16.2.1 20260810
 Copyright (C) 2026 Free Software Foundation, Inc.
@@ -53,7 +54,7 @@ One more condition deserves a plain statement: every compile command in this pie
 The material is a minimal template: `max` takes two references of the same type and hands back the larger one. In `main` we call it once with `int` and once with `double`:
 
 ```cpp
-// m1.cpp -- one template, called once for each of two types
+// m1.cpp —— 一份模板，两种类型各调一次
 template <typename T>
 T max(T& a, T& b) {
     return a < b ? b : a;
@@ -63,14 +64,14 @@ int main() {
     int    xi = 1,  yi = 2;
     double xd = 1.5, yd = 2.5;
 
-    int    r1 = max(xi, yi);   // instantiates max<int>
-    double r2 = max(xd, yd);   // instantiates max<double>
+    int    r1 = max(xi, yi);   // 实例化 max<int>
+    double r2 = max(xd, yd);   // 实例化 max<double>
 
     return r1 + static_cast<int>(r2);
 }
 ```
 
-```text
+```terminal
 $ g++ -O0 -c m1.cpp -o m1.o
 $ nm m1.o
 0000000000000000 T main
@@ -92,7 +93,7 @@ Now let's take the mangled name apart. Name mangling is the step where the compi
 
 Assembled, the result is `int max<int>(int&, int&)`. Nobody needs to memorize this encoding, because `c++filt` decodes it and the two accounts corroborate each other, and `nm -C` simply hands you the decoded form:
 
-```text
+```terminal
 $ nm -C m1.o
 0000000000000000 T main
                  U __stack_chk_fail
@@ -163,18 +164,18 @@ In the source, `a < b ? b : a` was written exactly once, and the compiler, worki
 The first property of copying is that it runs on demand. Let's set up the cheapest comparison available: the template definition stays exactly as it was, and `main` makes no call at all:
 
 ```cpp
-// m2.cpp -- the template definition is present, but never called
+// m2.cpp —— 模板定义在场，但一次也没调用
 template <typename T>
 T max(T& a, T& b) {
     return a < b ? b : a;
 }
 
 int main() {
-    return 0;   // the definition is here, but never called
+    return 0;   // 模板定义在,但一次也没调用
 }
 ```
 
-```text
+```terminal
 $ g++ -O0 -c m2.cpp -o m2.o
 $ nm m2.o
 0000000000000000 T main
@@ -183,7 +184,7 @@ $ nm m2.o
 The object file is down to a lone `main`. A template's definition is only a master that prints nothing; where nothing calls it, the compiler emits no machine code at all. Now we add exactly one call line and change nothing else:
 
 ```cpp
-// m3.cpp -- m2 plus exactly one call line
+// m3.cpp —— 在 m2 的基础上只加了一行调用
 template <typename T>
 T max(T& a, T& b) {
     return a < b ? b : a;
@@ -191,11 +192,11 @@ T max(T& a, T& b) {
 
 int main() {
     int x = 1, y = 2;
-    return max(x, y);   // the one call line we added
+    return max(x, y);   // 就加了这一行调用
 }
 ```
 
-```text
+```terminal
 $ g++ -O0 -c m3.cpp -o m3.o
 $ nm m3.o
 0000000000000000 T main
@@ -231,7 +232,7 @@ In plain words again: a function template by itself is neither a type nor a func
 On-demand copying carries one consequence you can't route around. A template's definition has to live in a header, something you probably filed away as convention back in volume one, and the reason sits inside the compilation pipeline: each .cpp together with the headers it includes is one independent compilation pass, whose jargon name is translation unit, and the TU written in the code comments below names the same thing. For instance, when `a.cpp` needs to instantiate `max<int>`, the compiler must see the template's full text within that pass, and where the full text can't be seen, there's no copying to talk about. So what happens when two translation units both use `max<int>`, each prints a copy, and the names collide at link time? Let's run it:
 
 ```cpp
-// m4.hpp -- the template definition goes into a header
+// m4.hpp —— 模板定义进头文件
 #ifndef M4_HPP
 #define M4_HPP
 
@@ -244,28 +245,28 @@ T max(T& a, T& b) {
 ```
 
 ```cpp
-// m4_a.cpp -- this translation unit instantiates max<int>
+// m4_a.cpp —— 这个编译单元实例化 max<int>
 #include "m4.hpp"
 
 int side_a() {
     int x = 10, y = 20;
-    return max(x, y);   // this TU instantiates max<int>
+    return max(x, y);   // 这个 TU 实例化 max<int>
 }
 ```
 
 ```cpp
-// m4_b.cpp -- this translation unit also instantiates max<int>
+// m4_b.cpp —— 这个编译单元也实例化 max<int>
 #include "m4.hpp"
 
 int side_a();
 
 int main() {
     int x = 1, y = 2;
-    return max(x, y) - side_a();   // this TU also instantiates max<int>
+    return max(x, y) - side_a();   // 这个 TU 也实例化 max<int>
 }
 ```
 
-```text
+```terminal
 $ g++ -O0 -c m4_a.cpp -o m4_a.o
 $ g++ -O0 -c m4_b.cpp -o m4_b.o
 $ g++ m4_a.o m4_b.o -o m4
@@ -283,7 +284,7 @@ $ nm m4_b.o
 
 Each of the two object files carries a `W _Z3maxIiET_RS0_S1_` of its own, and both copies of machine code were genuinely generated. On to the linked product:
 
-```text
+```terminal
 $ nm m4 | grep -E 'max|main|side_a'
                  U __libc_start_main@GLIBC_2.34
 00000000000011b3 T main
@@ -296,7 +297,7 @@ $ nm m4 | grep -c '_Z3maxIiET_RS0_S1_'
 
 In the linked program the symbol appears exactly once, and `grep -c` counts 1. The two same-named definitions raised no error whatsoever; the linker kept one and discarded one. One more detail in the output worth pointing out to you: in the object files the symbol addresses are uniformly 0, while in the linked product `max<int>` was assigned 0x1187 and `main` 0x11b3. Putting addresses in their place is the linker's job to begin with, and the numbers on your own machine will come out different. The mechanism hides in the object file's section information, so let's walk `m4_a.o` by section:
 
-```text
+```terminal
 $ readelf -SW m4_a.o | grep -E 'Name|\.text\._Z3max|\.group'
   [Nr] Name              Type            Address          Off    Size   ES Flg Lk Inf Al
   [ 1] .group            GROUP           0000000000000000 000040 000008 04     12   5  4
@@ -322,7 +323,7 @@ int main() { return shared(); }
 int shared() { return 2; }
 ```
 
-```text
+```terminal
 $ nm n1.o
 0000000000000000 T _Z6sharedv
 $ nm n2.o

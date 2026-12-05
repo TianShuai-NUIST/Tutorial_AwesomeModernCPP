@@ -16,12 +16,15 @@
     "test:judge": "tsx --test site/.vitepress/theme/utils/judge.test.ts site/.vitepress/theme/utils/quiz-data.test.ts",
     "test:weekly": "tsx --test site/.vitepress/theme/utils/weekly.test.ts site/.vitepress/theme/utils/cpp-check.test.ts",
     "test:community": "node --import tsx --test site/.vitepress/config/article-contributors.test.ts site/.vitepress/config/community-manifest.test.ts",
+    "test:build-cache": "node --import tsx --test scripts/build-cache.test.ts",
     "preview": "vitepress preview site",
     "hooks:install": "scripts/setup_precommit.sh",
     "coverage": "node scripts/run_python.mjs scripts/coverage.py",
     "coverage:update": "node scripts/run_python.mjs scripts/coverage.py --update"
   },
   "devDependencies": {
+    "@aels/loupe-ui": "0.1.0",
+    "@aels/wasm-runtime-host": "0.1.0",
     "@codemirror/autocomplete": "^6.20.3",
     "@codemirror/commands": "^6.11.0",
     "@codemirror/lang-cpp": "^6.0.3",
